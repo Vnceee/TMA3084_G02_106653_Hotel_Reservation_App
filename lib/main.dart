@@ -11,9 +11,13 @@ class MainApp extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final scheme = ColorScheme.fromSeed(
+      seedColor: Colors.indigo,
+      secondary: const Color(0xFFFFB300), // amber gold
+    );
     return MaterialApp(
       title: 'Hotel Reservation App',
-      theme: ThemeData(colorSchemeSeed: Colors.teal, useMaterial3: true),
+      theme: ThemeData(colorScheme: scheme, useMaterial3: true),
       home: const BookingFormPage(),
     );
   }
