@@ -20,6 +20,9 @@ jobs:
       - name: Install packages
         run: flutter pub get
 
+      - name: Create .env from example for CI
+        run: cp .env.example .env
+
       - name: Analyze
         run: flutter analyze
 
