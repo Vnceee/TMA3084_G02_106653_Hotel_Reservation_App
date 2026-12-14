@@ -1,5 +1,7 @@
-import 'package:material_ui/material_ui.dart';
+﻿import 'package:firebase_auth/firebase_auth.dart';
+import 'package:flutter/material.dart';
 
+import 'firestore_service.dart';
 import 'room_list_page.dart';
 import 'room_type.dart';
 import 'validators.dart';
@@ -15,12 +17,14 @@ class _BookingFormPageState extends State<BookingFormPage> {
   final _formKey = GlobalKey<FormState>();
   final _nameController = TextEditingController();
   final _phoneController = TextEditingController();
+  final _firestoreService = FirestoreService();
 
   DateTime? _checkIn;
   double _guests = 2;
   RoomPreference _room = RoomPreference.double;
   bool _breakfast = false;
   bool _accepted = false;
+  bool _isSaving = false;
   String? _dateError;
   String? _policyError;
 
@@ -46,7 +50,16 @@ class _BookingFormPageState extends State<BookingFormPage> {
     });
   }
 
-  void _submit() {
+  double _calculateRate() {
+    final base = switch (_room) {
+      RoomPreference.single => 120.0,
+      RoomPreference.double => 180.0,
+      RoomPreference.family => 260.0,
+    };
+    return _breakfast ? base + (25.0 * _guests.round()) : base;
+  }
+
+  Future<void> _submit() async {
     final formIsValid = _formKey.currentState!.validate();
     final dateError = validateCheckIn(_checkIn);
     final policyError = validateAgreement(_accepted);
@@ -62,6 +75,25 @@ class _BookingFormPageState extends State<BookingFormPage> {
     final checkInText = MaterialLocalizations.of(context)
         .formatShortDate(_checkIn!);
 
+    setState(() => _isSaving = true);
+    try {
+      await _firestoreService.createReservation(
+        hotelId: 'grand-kuching-hotel',
+        hotelName: 'Grand Kuching Hotel (${_room.name})',
+        nights: 1,
+        guests: _guests.round(),
+        totalPrice: _calculateRate(),
+      );
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text('Firestore sync note: $e')));
+      }
+    } finally {
+      if (mounted) setState(() => _isSaving = false);
+    }
+
+    if (!mounted) return;
     ScaffoldMessenger.of(context)
         .showSnackBar(SnackBar(content: Text('Booking saved for $guest')));
 
@@ -146,7 +178,16 @@ class _BookingFormPageState extends State<BookingFormPage> {
         : (_accepted ? scheme.secondary : scheme.outlineVariant);
 
     return Scaffold(
-      appBar: AppBar(title: const Text('Book a Room')),
+      appBar: AppBar(
+        title: const Text('Book a Room'),
+        actions: [
+          IconButton(
+            tooltip: 'Sign Out',
+            icon: const Icon(Icons.logout),
+            onPressed: () => FirebaseAuth.instance.signOut(),
+          ),
+        ],
+      ),
       body: Form(
         key: _formKey,
         autovalidateMode: AutovalidateMode.onUserInteraction,
@@ -241,7 +282,6 @@ class _BookingFormPageState extends State<BookingFormPage> {
                 ),
               ]),
               const SizedBox(height: 16),
-              // Animation 1: border color + elevation animate on policy tick
               AnimatedContainer(
                 duration: const Duration(milliseconds: 350),
                 curve: Curves.easeInOut,
@@ -274,7 +314,16 @@ class _BookingFormPageState extends State<BookingFormPage> {
                   child: Text(_policyError!, style: errorStyle),
                 ),
               const SizedBox(height: 16),
-              FilledButton(onPressed: _submit, child: const Text('Reserve')),
+              FilledButton(
+                onPressed: _isSaving ? null : _submit,
+                child: _isSaving
+                    ? const SizedBox(
+                        height: 20,
+                        width: 20,
+                        child: CircularProgressIndicator(strokeWidth: 2),
+                      )
+                    : const Text('Reserve'),
+              ),
             ],
           ),
         ),
